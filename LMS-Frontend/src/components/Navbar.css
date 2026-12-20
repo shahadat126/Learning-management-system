@@ -1,0 +1,140 @@
+
+/* Main Navbar */
+.lms-navbar {
+  background: #172033;
+  padding: 12px 0;
+  border-bottom: 2px solid #20c979;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+}
+
+/* Brand */
+.lms-brand {
+  display: flex;
+  align-items: center;
+  color: #ffffff !important;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.brand-icon {
+  color: #20e68a;
+  font-size: 30px;
+  margin-right: 9px;
+}
+
+.brand-dot {
+  color: #20e68a;
+}
+
+/* Navigation Links */
+.lms-nav-link {
+  color: #80e8ad !important;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 10px 13px !important;
+  border-radius: 7px;
+  transition: all 0.25s ease;
+}
+
+/* Hover */
+.lms-nav-link:hover {
+  color: #ffffff !important;
+  background: rgba(32, 230, 138, 0.13);
+}
+
+/* Active Link */
+.lms-nav-link.active {
+  color: #071f16 !important;
+  background: #20e68a;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(32, 230, 138, 0.25);
+}
+
+/* User Section */
+.lms-user-section {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.lms-user-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a8f5c8;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lms-user-info i {
+  color: #20e68a;
+  font-size: 20px;
+}
+
+.lms-role {
+  color: #20e68a;
+  background: rgba(32, 230, 138, 0.13);
+  border: 1px solid rgba(32, 230, 138, 0.4);
+  border-radius: 20px;
+  padding: 3px 9px;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+/* Logout Button */
+.lms-logout-btn {
+  color: #20e68a;
+  background: transparent;
+  border: 1px solid #20e68a;
+  border-radius: 7px;
+  padding: 8px 15px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: all 0.25s ease;
+}
+
+.lms-logout-btn:hover {
+  background: #20e68a;
+  color: #071f16;
+  box-shadow: 0 3px 12px rgba(32, 230, 138, 0.3);
+}
+
+/* Mobile Toggle */
+.lms-toggler {
+  border: 1px solid #20e68a;
+}
+
+.lms-toggler:focus {
+  box-shadow: 0 0 0 0.15rem rgba(32, 230, 138, 0.25);
+}
+
+/* Mobile Responsive */
+@media (max-width: 991px) {
+  .lms-navbar {
+    padding: 10px 0;
+  }
+
+  .lms-nav-link {
+    margin: 3px 0;
+  }
+
+  .lms-user-section {
+    align-items: flex-start;
+    flex-direction: column;
+    border-top: 1px solid rgba(32, 230, 138, 0.25);
+    padding-top: 15px;
+    margin-top: 8px;
+  }
+
+
+
+}
+.lms-navbar-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #20e68a;
+  display: block;
+}
