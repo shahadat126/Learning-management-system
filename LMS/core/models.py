@@ -2,7 +2,10 @@ from django.db import models
 from users.models import User
 # Create your models here.
 class Category(models.Model):
-    title=  models.CharField(max_length = 150)
+    title = models.CharField(
+        max_length=255,
+        unique=True
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -11,7 +14,7 @@ class Category(models.Model):
         return self.title
     
 class Course(models.Model):
-    title = models.TextField()
+    title = models.CharField(max_length=255,unique=True)
     description = models.TextField()
     banner = models.ImageField(upload_to='course_banners/')
     price= models.FloatField()
@@ -19,34 +22,116 @@ class Course(models.Model):
     is_active = models.BooleanField()
     category = models.ForeignKey(Category, on_delete=models.CASCADE)
     instructor = models.ForeignKey(User,on_delete=models.CASCADE)
+    COURSE_TYPE_CHOICES = [
+    ('online', 'Online'),
+    ('offline', 'Offline'),
+]
+
+    course_type = models.CharField(
+        max_length=10,
+        choices=COURSE_TYPE_CHOICES,
+        default='online'
+    )
     
     def __str__(self):
         return self.title
-class Lesson(models.Model):
-    title = models.TextField()
-    description = models.TextField() 
-    video = models.FileField(upload_to='media/lesson_videos/')
-    course= models.ForeignKey(Course,on_delete=models.CASCADE)
-    is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
     
+class CourseModule(models.Model):
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name='modules'
+    )
+
+    title = models.CharField(max_length=255)
+
+    
+
+    order = models.PositiveIntegerField(default=1)
+
+    is_active = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
     def __str__(self):
-            return self.title
+        return f"{self.course.title} - {self.title}"
+class Lesson(models.Model):
+    module = models.ForeignKey(
+        CourseModule,
+        on_delete=models.CASCADE,
+        related_name='lessons',
+        
+    )
+
+    title = models.TextField()
+
+    
+    video = models.FileField(
+        upload_to='media/lesson_videos/',
+        blank=True,
+        null=True
+    )
+
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name='lessons'
+    )
+
+    order = models.PositiveIntegerField(default=0)
+
+    is_active = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.title
    
 
 class Material(models.Model):
-    title = models.CharField()
-    description = models.TextField() 
-    fil = models.CharField(blank=True,null= True)
-    file_type = models.FileField(upload_to='media/materials/')
-    course= models.ForeignKey(Course,on_delete=models.CASCADE)
+    title = models.CharField(max_length=255)
+
+    description = models.TextField(
+        blank=True,
+        null=True
+    )
+
+    fil = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True
+    )
+
+    file_type = models.FileField(
+        upload_to='media/materials/'
+    )
+
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name='materials'
+    )
+
+    lesson = models.ForeignKey(
+        Lesson,
+        on_delete=models.CASCADE,
+        related_name='materials',
+        null=True,
+        blank=True
+    )
+
     is_active = models.BooleanField(default=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
+
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     def __str__(self):
-            return self.title
+        return self.title
 
 
 class Enrollment(models.Model):
@@ -74,7 +159,7 @@ class Enrollment(models.Model):
                 name='unique_student_course_enrollment'
             )
         ]
-
+ 
     def __str__(self):
         return f"{self.student.username} - {self.course.title}"
 class LessonProgress(models.Model):

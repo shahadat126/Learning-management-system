@@ -103,8 +103,32 @@ def category_detail_update(request, pk):
             status=status.HTTP_200_OK
         )
 
+
 @extend_schema(
     methods=['GET'],
+    parameters=[
+        OpenApiParameter(
+            name='search',
+            type=str,
+            location=OpenApiParameter.QUERY,
+            required=False,
+            description='Search courses by title'
+        ),
+        OpenApiParameter(
+            name='category',
+            type=int,
+            location=OpenApiParameter.QUERY,
+            required=False,
+            description='Filter courses by category ID'
+        ),
+        OpenApiParameter(
+            name='course_type',
+            type=str,
+            location=OpenApiParameter.QUERY,
+            required=False,
+            description='Filter by online or offline'
+        ),
+    ],
     responses=inline_serializer(
         name='PaginatedCourseResponse',
         fields={
@@ -125,16 +149,49 @@ def category_detail_update(request, pk):
 @api_view(['GET', 'POST'])
 @parser_classes([MultiPartParser, FormParser, JSONParser])
 def course_list_create(request):
-    
+
     # =========================
     # GET: Retrieve Course List
     # =========================
     if request.method == 'GET':
-    
+
         courses = models.Course.objects.filter(
             is_active=True
         ).order_by('-id')
 
+        # Search by Course Title
+        search = request.query_params.get('search')
+
+        if search:
+            courses = courses.filter(
+                title__icontains=search
+            )
+
+        # Filter by Category ID
+        category = request.query_params.get('category')
+
+        if category:
+            courses = courses.filter(
+                category_id=category
+            )
+
+        # Filter by Course Type
+        course_type = request.query_params.get('course_type')
+
+        if course_type:
+            if course_type not in ['online', 'offline']:
+                return Response(
+                    {
+                        'detail': 'Invalid course type. Use online or offline.'
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            courses = courses.filter(
+                course_type=course_type
+            )
+
+        # Pagination: 6 Courses Per Page
         paginator = PageNumberPagination()
         paginator.page_size = 6
 
@@ -149,18 +206,16 @@ def course_list_create(request):
             context={'request': request}
         )
 
-        return paginator.get_paginated_response(serializer.data)
-        
-   
-
-    
+        return paginator.get_paginated_response(
+            serializer.data
+        )
 
     # =========================
     # POST: Create New Course
     # =========================
     elif request.method == 'POST':
-    
-    # Only Admin and Teacher can create courses
+
+        # Only Admin and Teacher can create courses
         if (
             not request.user.is_authenticated
             or request.user.role not in ['admin', 'teacher']
@@ -212,7 +267,8 @@ def course_list_create(request):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
-        
+
+
 @extend_schema(
     methods=['GET'],
     parameters=[
@@ -220,12 +276,13 @@ def course_list_create(request):
             name='courseId',
             type=int,
             location=OpenApiParameter.QUERY,
-            required=True,
+            required=False,
             description='Course ID'
         )
     ],
     responses=serializers.LessonSerializer(many=True)
 )
+
 @extend_schema(
     methods=['POST'],
     parameters=[
@@ -240,87 +297,122 @@ def course_list_create(request):
     request=serializers.LessonSerializer,
     responses=serializers.LessonSerializer
 )
-@api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
-def lesson_create_list(request):
 
-    course_id = request.query_params.get('courseId')
-
-    if not course_id:
-        return Response(
-            {'detail': 'Course ID is required'},
-            status=status.HTTP_400_BAD_REQUEST
+@extend_schema(
+    methods=['GET'],
+    parameters=[
+        OpenApiParameter(
+            name='courseId',
+            type=int,
+            location=OpenApiParameter.QUERY,
+            required=True,
+            description='Course ID'
         )
+    ],
+    responses=serializers.CourseModuleSerializer(many=True)
+)
+@extend_schema(
+    methods=['POST'],
+    request=serializers.CourseModuleSerializer,
+    responses=serializers.CourseModuleSerializer
+)
+@api_view(['GET', 'POST'])
+@permission_classes([AllowAny])
+def course_module_list_create(request):
 
-    course = get_object_or_404(
-        models.Course,
-        pk=course_id
-    )
-
-    # GET: View lessons
+    # =================================
+    # GET: Public Module List
+    # =================================
     if request.method == 'GET':
 
-        is_admin = request.user.role == 'admin'
+        course_id = request.query_params.get('courseId')
 
-        is_teacher = (
-            request.user.role == 'teacher'
-            and course.instructor == request.user
-        )
-
-        is_enrolled = (
-            models.Enrollment.objects.filter(
-                student=request.user,
-                course=course,
-                is_active=True
-            ).exists()
-            if request.user.role == 'student'
-            else False
-        )
-
-        if not (is_admin or is_teacher or is_enrolled):
+        if not course_id:
             return Response(
-                {'detail': 'You do not have permission to view these lessons'},
-                status=status.HTTP_403_FORBIDDEN
+                {'detail': 'courseId is required.'},
+                status=status.HTTP_400_BAD_REQUEST
             )
 
-        lessons = models.Lesson.objects.filter(
-            course=course,
+        course = get_object_or_404(
+            models.Course,
+            pk=course_id,
             is_active=True
         )
 
-        serializer = serializers.LessonSerializer(
-            lessons,
-            many=True,
-            context={'request': request}
+        modules = models.CourseModule.objects.filter(
+            course=course,
+            is_active=True
+        ).order_by('order', 'id')
+
+        serializer = serializers.CourseModuleSerializer(
+            modules,
+            many=True
         )
 
         return Response(serializer.data)
 
-    # POST: Create lesson
+    # =================================
+    # POST: Create Module
+    # =================================
     elif request.method == 'POST':
 
-        permission = IsCourseInstructorOrAdmin()
-
-        if not permission.has_permission(request, None):
+        if not request.user.is_authenticated:
             return Response(
-                {'detail': 'Only teachers and admins can create lessons'},
+                {'detail': 'Authentication required.'},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        if request.user.role not in ['admin', 'teacher']:
+            return Response(
+                {'detail': 'Only teachers and admins can create modules.'},
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        if not permission.has_object_permission(
-            request, None, course
-        ):
-            return Response(
-                {'detail': 'You can only add lessons to your own courses'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        serializer = serializers.LessonSerializer(
+        serializer = serializers.CourseModuleSerializer(
             data=request.data
         )
 
         if serializer.is_valid():
-            serializer.save(course=course)
+
+            course = serializer.validated_data.get('course')
+
+            if not course:
+                return Response(
+                    {'course': 'Course is required.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            permission = IsCourseInstructorOrAdmin()
+
+            if not permission.has_permission(request, None):
+                return Response(
+                    {'detail': 'Permission denied.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+            if not permission.has_object_permission(
+                request,
+                None,
+                course
+            ):
+                return Response(
+                    {'detail': 'You can only manage your own courses.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+            last_module = models.CourseModule.objects.filter(
+                course=course
+            ).order_by('-order', '-id').first()
+
+            next_order = (
+                last_module.order + 1
+                if last_module
+                else 1
+            )
+
+            serializer.save(
+                order=next_order
+            )
 
             return Response(
                 serializer.data,
@@ -331,6 +423,697 @@ def lesson_create_list(request):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
+
+        
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+@permission_classes([AllowAny])
+def course_module_detail(request, pk):
+
+    module = get_object_or_404(
+        models.CourseModule,
+        pk=pk
+    )
+
+    # =================================
+    # GET: Public Module Details
+    # =================================
+    if request.method == 'GET':
+
+        if not module.is_active or not module.course.is_active:
+            return Response(
+                {'detail': 'Module not found.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = serializers.CourseModuleSerializer(
+            module
+        )
+
+        return Response(serializer.data)
+
+    # =================================
+    # Authentication
+    # =================================
+    if not request.user.is_authenticated:
+        return Response(
+            {'detail': 'Authentication required.'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    permission = IsCourseInstructorOrAdmin()
+
+    if not permission.has_permission(request, None):
+        return Response(
+            {'detail': 'Only teachers and admins can manage modules.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    if not permission.has_object_permission(
+        request,
+        None,
+        module.course
+    ):
+        return Response(
+            {'detail': 'You can only manage your own courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    # =================================
+    # PUT / PATCH: Update Module
+    # =================================
+    if request.method in ['PUT', 'PATCH']:
+
+        serializer = serializers.CourseModuleSerializer(
+            module,
+            data=request.data,
+            partial=(request.method == 'PATCH')
+        )
+
+        if serializer.is_valid():
+
+            # Prevent moving a module to another course
+            new_course = serializer.validated_data.get(
+                'course',
+                module.course
+            )
+
+            if new_course.id != module.course_id:
+
+                return Response(
+                    {'course': 'Moving modules to another course is not allowed.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            serializer.save()
+
+            return Response(serializer.data)
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # =================================
+    # DELETE: Delete Module
+    # =================================
+    elif request.method == 'DELETE':
+
+        module.delete()
+
+        return Response(
+            {'message': 'Module deleted successfully.'},
+            status=status.HTTP_200_OK
+        )
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([AllowAny])
+def lesson_create_list(request):
+
+    # =====================================
+    # GET: Retrieve Lessons
+    # =====================================
+    if request.method == 'GET':
+
+        course_id = request.query_params.get('courseId')
+
+        if course_id:
+
+            course = get_object_or_404(
+                models.Course,
+                pk=course_id
+            )
+
+            is_authenticated = request.user.is_authenticated
+
+            is_admin = (
+                is_authenticated
+                and request.user.role == 'admin'
+            )
+
+            is_teacher = (
+                is_authenticated
+                and request.user.role == 'teacher'
+                and course.instructor_id == request.user.id
+            )
+
+            # Payment-approved active enrollment
+            is_enrolled = False
+
+            if (
+                is_authenticated
+                and request.user.role == 'student'
+            ):
+
+                is_enrolled = models.Enrollment.objects.filter(
+                    student=request.user,
+                    course=course,
+                    is_active=True,
+                    payments__status='approved'
+                ).exists()
+
+            # Check course access
+            if not course.is_active and not (
+                is_admin or is_teacher or is_enrolled
+            ):
+
+                return Response(
+                    {'detail': 'Course not found.'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+
+            # Admin and course instructor
+            if is_admin or is_teacher:
+
+                lessons = models.Lesson.objects.filter(
+                    course=course
+                )
+
+            # Approved enrolled student
+            elif is_enrolled:
+
+                lessons = models.Lesson.objects.filter(
+                    course=course,
+                    is_active=True
+                )
+
+            # Guest and non-enrolled student
+            else:
+
+                lessons = models.Lesson.objects.filter(
+                    course=course,
+                    is_active=True
+                ).order_by('module__order', 'order', 'id')
+
+                lesson_data = list(
+                    lessons.values(
+                        'id',
+                        'module',
+                        'title',
+                        'order'
+                    )
+                )
+
+                return Response(lesson_data)
+
+            lessons = lessons.order_by(
+                'module__order',
+                'order',
+                'id'
+            )
+
+        else:
+
+            # Admin: All lessons
+            if (
+                request.user.is_authenticated
+                and request.user.role == 'admin'
+            ):
+
+                lessons = models.Lesson.objects.all()
+
+            # Teacher: Own course lessons
+            elif (
+                request.user.is_authenticated
+                and request.user.role == 'teacher'
+            ):
+
+                lessons = models.Lesson.objects.filter(
+                    course__instructor=request.user
+                )
+
+            else:
+
+                return Response(
+                    {'detail': 'courseId is required.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            lessons = lessons.order_by(
+                'course_id',
+                'module__order',
+                'order',
+                'id'
+            )
+
+        serializer = serializers.LessonSerializer(
+            lessons,
+            many=True,
+            context={'request': request}
+        )
+
+        return Response(serializer.data)
+
+    # =====================================
+    # POST: Create Topic / Lesson
+    # =====================================
+    elif request.method == 'POST':
+
+        # Authentication
+        if not request.user.is_authenticated:
+
+            return Response(
+                {
+                    'detail': 'Authentication credentials were not provided.'
+                },
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        # Role permission
+        if request.user.role not in ['admin', 'teacher']:
+
+            return Response(
+                {
+                    'detail': 'Only teachers and admins can create topics.'
+                },
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        # Course ID
+        course_id = request.query_params.get('courseId')
+
+        if not course_id:
+
+            return Response(
+                {'detail': 'Course ID is required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        course = get_object_or_404(
+            models.Course,
+            pk=course_id
+        )
+
+        # Check course permission
+        permission = IsCourseInstructorOrAdmin()
+
+        if not permission.has_permission(request, None):
+
+            return Response(
+                {'detail': 'Permission denied.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        if not permission.has_object_permission(
+            request,
+            None,
+            course
+        ):
+
+            return Response(
+                {
+                    'detail': 'You can only add topics to your own courses.'
+                },
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        # Module ID
+        module_id = request.data.get('module')
+
+        if not module_id:
+
+            return Response(
+                {
+                    'module': 'Please select a module.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Ensure module belongs to the selected course
+        module = models.CourseModule.objects.filter(
+            pk=module_id,
+            course=course
+        ).first()
+
+        if not module:
+
+            return Response(
+                {
+                    'module': 'Invalid module for this course.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Validate lesson data
+        serializer = serializers.LessonSerializer(
+            data=request.data,
+            context={'request': request}
+        )
+
+        if serializer.is_valid():
+
+            # Order inside the selected module
+            last_lesson = models.Lesson.objects.filter(
+                course=course,
+                module=module
+            ).order_by('-order', '-id').first()
+
+            next_order = (
+                last_lesson.order + 1
+                if last_lesson
+                else 1
+            )
+
+            serializer.save(
+                course=course,
+                module=module,
+                order=next_order
+            )
+
+            return Response(
+                serializer.data,
+                status=status.HTTP_201_CREATED
+            )
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+# =====================================
+# PUT / PATCH / DELETE: Topic Detail
+# =====================================
+
+@api_view(['PUT', 'PATCH', 'DELETE'])
+@permission_classes([AllowAny])
+def lesson_detail(request, pk):
+
+    # Authentication check
+    if not request.user.is_authenticated:
+        return Response(
+            {'detail': 'Authentication credentials were not provided.'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    # Role check
+    if request.user.role not in ['admin', 'teacher']:
+        return Response(
+            {'detail': 'Only teachers and admins can edit or delete topics.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    # Get Topic
+    lesson = get_object_or_404(
+        models.Lesson.objects.select_related('course', 'module'),
+        pk=pk
+    )
+
+    # Check course permission
+    permission = IsCourseInstructorOrAdmin()
+
+    if not permission.has_permission(request, None):
+        return Response(
+            {'detail': 'Permission denied.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    if not permission.has_object_permission(
+        request,
+        None,
+        lesson.course
+    ):
+        return Response(
+            {'detail': 'You can only manage topics in your own courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    # =====================================
+    # DELETE: Delete Topic
+    # =====================================
+
+    if request.method == 'DELETE':
+
+        lesson.delete()
+
+        return Response(
+            {'detail': 'Topic deleted successfully.'},
+            status=status.HTTP_200_OK
+        )
+
+    # =====================================
+    # PUT / PATCH: Update Topic
+    # =====================================
+
+    # Prevent moving Topic to another course
+    if (
+        'course' in request.data
+        and str(request.data.get('course')) != str(lesson.course_id)
+    ):
+        return Response(
+            {'course': 'You cannot move a topic to another course.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # Determine selected module
+    module_id = request.data.get('module', lesson.module_id)
+
+    module = models.CourseModule.objects.filter(
+        pk=module_id,
+        course=lesson.course
+    ).first()
+
+    if not module:
+        return Response(
+            {'module': 'Please select a valid module for this course.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # Validate and update
+    serializer = serializers.LessonSerializer(
+        lesson,
+        data=request.data,
+        partial=(request.method == 'PATCH'),
+        context={'request': request}
+    )
+
+    if serializer.is_valid():
+
+        serializer.save(
+            course=lesson.course,
+            module=module
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
+        )
+
+    return Response(
+        serializer.errors,
+        status=status.HTTP_400_BAD_REQUEST
+    )
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@transaction.atomic
+def lesson_reorder(request):
+
+    # =====================================
+    # 1. Authentication
+    # =====================================
+    if not request.user.is_authenticated:
+        return Response(
+            {'detail': 'Authentication required.'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    # =====================================
+    # 2. Role Permission
+    # =====================================
+    if request.user.role not in ['admin', 'teacher']:
+        return Response(
+            {'detail': 'Only admins and teachers can reorder topics.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    # =====================================
+    # 3. Course
+    # =====================================
+    course_id = request.data.get('course')
+
+    try:
+        course_id = int(course_id)
+    except (TypeError, ValueError):
+        return Response(
+            {'course': 'A valid course ID is required.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    course = get_object_or_404(
+        models.Course,
+        pk=course_id
+    )
+
+    # =====================================
+    # 4. Course Permission
+    # =====================================
+    permission = IsCourseInstructorOrAdmin()
+
+    if not permission.has_permission(request, None):
+        return Response(
+            {'detail': 'Permission denied.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    if not permission.has_object_permission(
+        request,
+        None,
+        course
+    ):
+        return Response(
+            {'detail': 'You can only manage your own courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    # =====================================
+    # 5. Receive Module and Topic Orders
+    # =====================================
+    module_orders = request.data.get('modules')
+
+    if not isinstance(module_orders, list):
+        return Response(
+            {'modules': 'A list of modules is required.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # =====================================
+    # 6. Get All Topics of This Course
+    # =====================================
+    lessons = list(
+        models.Lesson.objects.select_for_update().filter(
+            course=course
+        )
+    )
+
+    lesson_map = {
+        lesson.id: lesson
+        for lesson in lessons
+    }
+
+    # =====================================
+    # 7. Validate Module and Topic IDs
+    # =====================================
+    course_module_ids = set(
+        models.CourseModule.objects.filter(
+            course=course
+        ).values_list('id', flat=True)
+    )
+
+    submitted_module_ids = set()
+    submitted_topic_ids = set()
+
+    updated_lessons = []
+
+    for module_data in module_orders:
+
+        if not isinstance(module_data, dict):
+            return Response(
+                {'detail': 'Invalid module data.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            module_id = int(module_data.get('module_id'))
+        except (TypeError, ValueError):
+            return Response(
+                {'module_id': 'Invalid module ID.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if module_id not in course_module_ids:
+            return Response(
+                {'module_id': 'Module does not belong to this course.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if module_id in submitted_module_ids:
+            return Response(
+                {'module_id': 'Duplicate module ID.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        submitted_module_ids.add(module_id)
+
+        topic_ids = module_data.get('topic_ids')
+
+        if not isinstance(topic_ids, list):
+            return Response(
+                {'topic_ids': 'Topic IDs must be a list.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        for position, topic_id in enumerate(topic_ids, start=1):
+
+            try:
+                topic_id = int(topic_id)
+            except (TypeError, ValueError):
+                return Response(
+                    {'topic_ids': 'Invalid topic ID.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if topic_id in submitted_topic_ids:
+                return Response(
+                    {'topic_ids': 'Duplicate topic ID.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            lesson = lesson_map.get(topic_id)
+
+            if not lesson:
+                return Response(
+                    {'topic_ids': 'Topic does not belong to this course.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            submitted_topic_ids.add(topic_id)
+
+            # Change Module and Order
+            lesson.module_id = module_id
+            lesson.order = position
+
+            updated_lessons.append(lesson)
+
+    # =====================================
+    # 8. Ensure All Topics Are Included
+    # =====================================
+    if submitted_topic_ids != set(lesson_map.keys()):
+        return Response(
+            {
+                'detail': (
+                    'All topics of this course must be included '
+                    'when updating topic order.'
+                )
+            },
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # =====================================
+    # 9. Save New Module and Topic Orders
+    # =====================================
+    if updated_lessons:
+        models.Lesson.objects.bulk_update(
+            updated_lessons,
+            ['module', 'order']
+        )
+
+    # =====================================
+    # 10. Response
+    # =====================================
+    return Response(
+        {
+            'message': 'Topic order updated successfully.',
+            'course': course.id,
+            'modules': [
+                {
+                    'module_id': module_data['module_id'],
+                    'topic_ids': module_data['topic_ids']
+                }
+                for module_data in module_orders
+            ]
+        },
+        status=status.HTTP_200_OK
+    )
 
 
 @api_view(['GET', 'PUT', 'PATCH', 'DELETE'])

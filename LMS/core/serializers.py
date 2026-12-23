@@ -13,6 +13,7 @@ class CategorySerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
+
 class CourseSerializer(serializers.ModelSerializer):
 
     banner = serializers.ImageField(
@@ -21,7 +22,8 @@ class CourseSerializer(serializers.ModelSerializer):
     )
 
     instructor = serializers.PrimaryKeyRelatedField(
-        read_only=True
+        queryset=get_user_model().objects.filter(role='teacher'),
+        required=False
     )
 
     instructor_name = serializers.CharField(
@@ -29,35 +31,45 @@ class CourseSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
-    instructor = serializers.PrimaryKeyRelatedField(
-    queryset=get_user_model().objects.filter(role='teacher'),
-    required=False
-)
-
     class Meta:
         model = models.Course
         fields = '__all__'
 
-        extra_kwargs = {
-            'description': {
-                'required': False,
-                'allow_blank': True,
-                'allow_null': True
-            }
-        }
+        
+
 
 class LessonSerializer(serializers.ModelSerializer):
+
     class Meta:
-        model= models.Lesson
+        model = models.Lesson
         fields = '__all__'
-        extra_kwargs = {
-                    'description': {
-                        'required': False, 
-                        'allow_blank': True, 
-                        'allow_null': True
-                    },
-                    
-                }
+
+    def validate(self, attrs):
+
+        # Update-এর সময় আগের value ব্যবহার করবে
+        course = attrs.get(
+            'course',
+            self.instance.course if self.instance else None
+        )
+
+        module = attrs.get(
+            'module',
+            self.instance.module if self.instance else None
+        )
+
+        # Module বাধ্যতামূলক
+        if not module:
+            raise serializers.ValidationError({
+                'module': 'You must select a module before creating a topic.'
+            })
+
+        # Module অবশ্যই একই Course-এর হতে হবে
+        if course and module.course_id != course.id:
+            raise serializers.ValidationError({
+                'module': 'Selected module does not belong to this course.'
+            })
+
+        return attrs
 
 class EnrollmentCourseSerializer(serializers.ModelSerializer):
 
@@ -195,3 +207,24 @@ class CertificateSerializer(serializers.ModelSerializer):
             'total_mark',
             'updated_at',
         ]
+
+class CourseModuleSerializer(serializers.ModelSerializer):
+    
+    class Meta:
+        model = models.CourseModule
+        fields = [
+            'id',
+            'course',
+            'title',
+            'order',
+            'is_active',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'created_at',
+            'updated_at',
+        ]
+        
+        

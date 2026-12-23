@@ -1,10 +1,10 @@
+
 import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import api from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 
 function CreateCourse() {
-  // Logged-in user
   const navigate = useNavigate();
   const { user } = useAuth();
 
@@ -16,6 +16,7 @@ function CreateCourse() {
   const [price, setPrice] = useState("");
   const [duration, setDuration] = useState("");
   const [category, setCategory] = useState("");
+  const [courseType, setCourseType] = useState("online");
   const [banner, setBanner] = useState(null);
   const [isActive, setIsActive] = useState(true);
 
@@ -36,7 +37,9 @@ function CreateCourse() {
         const response = await api.get("core/category/");
         const data = response.data;
 
-        setCategories(Array.isArray(data) ? data : data.results || []);
+        setCategories(
+          Array.isArray(data) ? data : data.results || []
+        );
       } catch (err) {
         setError("Unable to load categories.");
       }
@@ -54,9 +57,13 @@ function CreateCourse() {
         const response = await api.get("users/");
         const data = response.data;
 
-        const users = Array.isArray(data) ? data : data.results || [];
+        const users = Array.isArray(data)
+          ? data
+          : data.results || [];
 
-        const teacherList = users.filter((item) => item.role === "teacher");
+        const teacherList = users.filter(
+          (item) => item.role === "teacher"
+        );
 
         setTeachers(teacherList);
       } catch (err) {
@@ -82,9 +89,9 @@ function CreateCourse() {
     formData.append("price", price);
     formData.append("duration", duration);
     formData.append("category", category);
+    formData.append("course_type", courseType);
     formData.append("is_active", isActive);
 
-    // Append banner only if selected
     if (banner) {
       formData.append("banner", banner);
     }
@@ -109,22 +116,32 @@ function CreateCourse() {
 
       setSuccess("Course created successfully!");
 
-      // Reset form states
+      // Reset form
       setTitle("");
       setDescription("");
       setPrice("");
       setDuration("");
       setCategory("");
+      setCourseType("online");
       setBanner(null);
       setIsActive(true);
       setInstructor("");
 
       e.target.reset();
+
       setTimeout(() => {
-        navigate("/teacher/courses", { replace: true });
+        navigate(
+          isAdmin ? "/admin/courses" : "/teacher/courses",
+          { replace: true }
+        );
       }, 1000);
+
     } catch (err) {
-      setError(JSON.stringify(err.response?.data || "Course creation failed."));
+      setError(
+        JSON.stringify(
+          err.response?.data || "Course creation failed."
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -132,24 +149,41 @@ function CreateCourse() {
 
   return (
     <div className="container py-5">
-      <div className="card shadow-sm">
-        <div className="card-header bg-primary text-white">
-          <h4 className="mb-0">Create New Course</h4>
+      <div className="card shadow-sm border-0">
+
+        <div className="card-header bg-primary text-white py-3">
+          <h4 className="mb-0">
+            <i className="bi bi-plus-circle me-2"></i>
+            Create New Course
+          </h4>
         </div>
 
-        <div className="card-body">
-          {error && <div className="alert alert-danger">{error}</div>}
+        <div className="card-body p-4">
 
-          {success && <div className="alert alert-success">{success}</div>}
+          {error && (
+            <div className="alert alert-danger">
+              {error}
+            </div>
+          )}
+
+          {success && (
+            <div className="alert alert-success">
+              {success}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit}>
+
             {/* Course Title */}
             <div className="mb-3">
-              <label className="form-label">Course Title</label>
+              <label className="form-label fw-semibold">
+                Course Title
+              </label>
 
               <input
                 type="text"
                 className="form-control"
+                placeholder="Enter course title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
@@ -158,25 +192,57 @@ function CreateCourse() {
 
             {/* Description */}
             <div className="mb-3">
-              <label className="form-label">Description</label>
+              <label className="form-label fw-semibold">
+                Description
+              </label>
 
               <textarea
                 className="form-control"
                 rows="4"
+                placeholder="Enter course description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
 
+            {/* Course Type */}
+            <div className="mb-3">
+              <label className="form-label fw-semibold">
+                Course Type
+              </label>
+
+              <select
+                className="form-select"
+                value={courseType}
+                onChange={(e) => setCourseType(e.target.value)}
+                required
+              >
+                <option value="online">
+                  Online Course
+                </option>
+
+                <option value="offline">
+                  Offline Course
+                </option>
+              </select>
+
+              <small className="text-muted">
+                Select whether this course will be online or classroom-based.
+              </small>
+            </div>
+
             {/* Price */}
             <div className="mb-3">
-              <label className="form-label">Price</label>
+              <label className="form-label fw-semibold">
+                Price
+              </label>
 
               <input
                 type="number"
                 step="any"
                 min="0"
                 className="form-control"
+                placeholder="Enter course price"
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
                 required
@@ -185,13 +251,16 @@ function CreateCourse() {
 
             {/* Duration */}
             <div className="mb-3">
-              <label className="form-label">Duration</label>
+              <label className="form-label fw-semibold">
+                Duration
+              </label>
 
               <input
                 type="number"
                 step="any"
                 min="0"
                 className="form-control"
+                placeholder="Enter duration"
                 value={duration}
                 onChange={(e) => setDuration(e.target.value)}
                 required
@@ -200,7 +269,9 @@ function CreateCourse() {
 
             {/* Category */}
             <div className="mb-3">
-              <label className="form-label">Category</label>
+              <label className="form-label fw-semibold">
+                Category
+              </label>
 
               <select
                 className="form-select"
@@ -208,7 +279,9 @@ function CreateCourse() {
                 onChange={(e) => setCategory(e.target.value)}
                 required
               >
-                <option value="">Select Category</option>
+                <option value="">
+                  Select Category
+                </option>
 
                 {categories.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -221,7 +294,9 @@ function CreateCourse() {
             {/* Instructor - Admin Only */}
             {isAdmin && (
               <div className="mb-3">
-                <label className="form-label">Select Instructor</label>
+                <label className="form-label fw-semibold">
+                  Select Instructor
+                </label>
 
                 <select
                   className="form-select"
@@ -229,7 +304,9 @@ function CreateCourse() {
                   onChange={(e) => setInstructor(e.target.value)}
                   required
                 >
-                  <option value="">Select a Teacher</option>
+                  <option value="">
+                    Select a Teacher
+                  </option>
 
                   {teachers.map((teacher) => (
                     <option key={teacher.id} value={teacher.id}>
@@ -241,7 +318,9 @@ function CreateCourse() {
                 </select>
 
                 {teachers.length === 0 && (
-                  <small className="text-muted">No teachers available.</small>
+                  <small className="text-muted">
+                    No teachers available.
+                  </small>
                 )}
               </div>
             )}
@@ -249,44 +328,66 @@ function CreateCourse() {
             {/* Teacher Information */}
             {!isAdmin && user?.role === "teacher" && (
               <div className="alert alert-info">
-                You will automatically be assigned as the instructor of this
-                course.
+                <i className="bi bi-info-circle me-2"></i>
+                You will automatically be assigned as the instructor
+                of this course.
               </div>
             )}
 
             {/* Course Banner */}
             <div className="mb-3">
-              <label className="form-label">Course Banner</label>
+              <label className="form-label fw-semibold">
+                Course Banner
+              </label>
 
               <input
                 type="file"
                 className="form-control"
                 accept="image/*"
-                onChange={(e) => setBanner(e.target.files[0] || null)}
+                onChange={(e) =>
+                  setBanner(e.target.files[0] || null)
+                }
                 required
               />
             </div>
 
             {/* Active Course */}
-            <div className="form-check mb-3">
+            <div className="form-check mb-4">
               <input
                 type="checkbox"
                 className="form-check-input"
+                id="isActive"
                 checked={isActive}
                 onChange={(e) => setIsActive(e.target.checked)}
               />
 
-              <label className="form-check-label">Active Course</label>
+              <label
+                className="form-check-label"
+                htmlFor="isActive"
+              >
+                Active Course
+              </label>
             </div>
 
-            {/* Submit Button */}
+            {/* Submit */}
             <button
               type="submit"
-              className="btn btn-primary"
+              className="btn btn-primary px-4"
               disabled={loading}
             >
-              {loading ? "Creating..." : "Create Course"}
+              {loading ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2"></span>
+                  Creating...
+                </>
+              ) : (
+                <>
+                  <i className="bi bi-plus-circle me-2"></i>
+                  Create Course
+                </>
+              )}
             </button>
+
           </form>
         </div>
       </div>

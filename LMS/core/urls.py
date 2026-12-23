@@ -28,11 +28,29 @@ urlpatterns = [
         views.course_detail_update,
         name='course-detail-update'
     ),
+    path(
+    'course-module/',
+    views.course_module_list_create,
+    name='course-module-list-create'
+),
+
+path(
+    'course-module/<int:pk>/',
+    views.course_module_detail,
+    name='course-module-detail'
+),
 
     path(
         'lesson/',
         views.lesson_create_list,
         name='lesson-list-create'
+    ),
+    
+    path('lesson/reorder/', views.lesson_reorder, name='lesson_reorder'),
+    path(
+        'lesson/<int:pk>/',
+        views.lesson_detail,
+        name='lesson-detail'
     ),
     path(
     'enrollment/',
